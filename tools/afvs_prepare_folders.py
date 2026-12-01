@@ -215,6 +215,13 @@ def check_parameters(config):
             if(empty_value(config, 'aws_batch_subjob_timeout')):
                 print("* 'aws_batch_subjob_timeout' must be set if batchsystem is 'awsbatch'")
                 error = 1
+            if(not empty_value(config, 'aws_batch_subjob_gpus') and not re.fullmatch(r'[0-9]+', config['aws_batch_subjob_gpus'])):
+                print("* 'aws_batch_subjob_gpus' must be a whole number if it is set")
+                error = 1
+            elif('unidock' in config['docking_scenario_methods'] and (empty_value(config, 'aws_batch_subjob_gpus') or int(config['aws_batch_subjob_gpus']) < 1)):
+                # Uni-Dock runs on a GPU only: without one every call fails
+                print("* 'aws_batch_subjob_gpus' must be at least 1 if a docking scenario method is 'unidock'")
+                error = 1
             if(empty_value(config, 'tempdir_default') or config['tempdir_default'] != "/dev/shm/"):
                 print("* RECOMMENDED that 'tempdir_default' be '/dev/shm' if awsbatch is used")
                 error = 1
@@ -263,6 +270,26 @@ def check_parameters(config):
             # afvs-r-<job_name>-r<round>-<n>-<8 hex>
             print("* 'job_name' must be at most 100 characters, all letters, digits, '-' or '_', if job_storage_mode is 'presigned'")
             error = 1
+        if(not empty_value(config, 'object_store_job_folder')):
+            folder = config['object_store_job_folder']
+            if(not re.search(r'^[A-Za-z0-9_-]{1,100}$', folder)):
+                # One folder under object_store_job_prefix, never a path
+                print("* 'object_store_job_folder' must be at most 100 characters, all letters, digits, '-' or '_'")
+                error = 1
+            elif(folder in ("_manifests", "recovery")):
+                # Manifests and recovery tarballs of every job under the prefix
+                # live in these folders
+                print("* 'object_store_job_folder' cannot be '_manifests' or 'recovery'")
+                error = 1
+            elif(folder == config.get('job_name') or
+                 (config.get('object_store_job_addressing_mode') == "hash" and re.search(r'^[0-9a-f]{2}$', folder))):
+                # Input tarballs go to <job_name>/, or to <hh>/<hh>/ when
+                # addressing is hashed, and the output folder holds outputs only
+                print("* 'object_store_job_folder' cannot be job_name, or two hex digits if job addressing is hashed")
+                error = 1
+    elif(not empty_value(config, 'object_store_job_folder')):
+        print("* 'object_store_job_folder' is only supported if job_storage_mode is 'presigned'")
+        error = 1
 
     if(empty_value(config, 'ligand_library_format')):
         print("* 'ligand_library_format' must be set in all.ctrl")
