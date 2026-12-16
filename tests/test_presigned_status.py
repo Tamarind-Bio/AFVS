@@ -149,7 +149,7 @@ def test_presigned_status_from_describe_jobs_only(screen, boto):
 
     # 960 + 480 vCPU seconds billed, 240 of them interrupted; j3 runs on 32 vCPUs
     assert out == expected_report({'RUNNING': (1, 1, 3), 'SUCCEEDED': (1, 1, 3), 'FAILED': (1, 1, 3)},
-                                  32, "0.40", "0.07")
+                                  32, "0.4000", "0.0667")
     # Only Batch: no S3 client, no download. The size-1 arrays were submitted
     # as size 2, so each padding child (index 1) is asked for too, to bill it
     assert boto.calls == [
@@ -178,7 +178,7 @@ def test_presigned_status_from_describe_jobs_only(screen, boto):
         ('describe_jobs', ["j3:0", "j3:1"]),
     ]
     # + 45 s x 32 vCPUs
-    assert out == expected_report({'SUCCEEDED': (2, 2, 6), 'FAILED': (1, 1, 3)}, 0, "0.80", "0.07")
+    assert out == expected_report({'SUCCEEDED': (2, 2, 6), 'FAILED': (1, 1, 3)}, 0, "0.8000", "0.0667")
 
 
 def test_presigned_recovery_round_overrides_and_is_billed(screen, boto):
@@ -205,7 +205,7 @@ def test_presigned_recovery_round_overrides_and_is_billed(screen, boto):
     assert boto.calls[1:] == [('describe_jobs', ["j3", "r1"]), ('describe_jobs', ["j3:0", "j3:1", "r1:0", "r1:1"])]
     # Workunit 2 follows its rerun subjob (STARTING), not its main FAILED
     assert out == expected_report({'STARTING': (1, 1, 3), 'RUNNING': (1, 1, 3), 'SUCCEEDED': (1, 1, 3)},
-                                  48, "0.40", "0.07")
+                                  48, "0.4000", "0.0667")
 
     boto.describe_jobs_responses = [
         {'jobs': [parent("j3", "SUCCEEDED"), parent("r1", "SUCCEEDED")]},
@@ -218,7 +218,7 @@ def test_presigned_recovery_round_overrides_and_is_billed(screen, boto):
     ]
     out = screen()
     # 1440 + 1440 (j3) + 960 (r1, both attempts) vCPU seconds; 240 + 480 interrupted
-    expected = expected_report({'SUCCEEDED': (3, 3, 9)}, 0, "1.07", "0.20")
+    expected = expected_report({'SUCCEEDED': (3, 3, 9)}, 0, "1.0667", "0.2000")
     assert out == expected
 
     main_status = json.loads((screen.workflow / "status.json").read_text())
@@ -239,7 +239,7 @@ def test_presigned_recovery_round_overrides_and_is_billed(screen, boto):
         'succeeded': "3", 'failed': "0",
         # docking counts are not in this report (they come from progress.json)
         'total_succeeded': "", 'total_failed': "", 'total_skipped': "",
-        'vcpu_per_docking': "N/A", 'vcpu_total': "1.07", 'vcpu_interrupted': "0.20", 'complete': "1",
+        'vcpu_per_docking': "N/A", 'vcpu_total': "1.0667", 'vcpu_interrupted': "0.2000", 'complete': "1",
     }
 
 
@@ -269,13 +269,28 @@ def test_padding_child_is_billed_and_a_child_batch_never_made_fails(screen, boto
     assert wrapper_parse(out)['complete'] == "1" and wrapper_parse(out)['failed'] == "1"
 
 
+def test_a_screen_of_a_few_seconds_does_not_report_zero_vcpu_hours(screen, boto):
+    """Three subjobs of 1 s on 4 vCPUs are 12 vCPU seconds = 0.0033 h. Printed with two decimals that was 0.00, and the
+    Tamarind head, which bills from this line, recorded a GPU screen as no compute at all."""
+    boto.describe_jobs_responses = [
+        {'jobs': [parent("j1", "SUCCEEDED"), parent("j2", "SUCCEEDED"), parent("j3", "SUCCEEDED")]},
+        {'jobs': [
+            {'jobId': f"j{n}:0", 'status': "SUCCEEDED", 'container': vcpu_requirement(4),
+             'attempts': [{'startedAt': 0, 'stoppedAt': 1000}]}
+            for n in (1, 2, 3)
+        ]},
+    ]
+    parsed = wrapper_parse(screen())
+    assert (parsed['vcpu_total'], parsed['vcpu_interrupted']) == ("0.0033", "0.0000")
+
+
 def test_presigned_report_parses_as_in_progress(screen, boto):
     boto.describe_jobs_responses = list(FIRST_ROUND)
     assert wrapper_parse(screen()) == {
         'submitted': "0", 'runnable': "0", 'pending': "0", 'running': "1", 'starting': "0",
         'succeeded': "1", 'failed': "1",
         'total_succeeded': "", 'total_failed': "", 'total_skipped': "",
-        'vcpu_per_docking': "N/A", 'vcpu_total': "0.40", 'vcpu_interrupted': "0.07", 'complete': "0",
+        'vcpu_per_docking': "N/A", 'vcpu_total': "0.4000", 'vcpu_interrupted': "0.0667", 'complete': "0",
     }
 
 
