@@ -874,8 +874,12 @@ def process_presigned_locked(config):
     print(f"Docking counts are not read here; they come from the tool container's progress.json")
     print(f"")
     print(f"* vCPU seconds per docking: N/A")
-    print(f"* vCPU hours total        : {vcpu_hrs:0.2f}")
-    print(f"* vCPU hours interrupted  : {vcpu_hrs_interrupted:0.2f}")
+    # Four decimals, not two: the Tamarind head bills from these two lines, and a short screen (a few seconds on a
+    # GPU subjob is 16 vCPU seconds = 0.0044 h) printed as 0.00 and was recorded as no compute at all. The wrapper
+    # reads the last field of each line, so the extra digits change nothing else. The AWS Batch / S3 report above
+    # keeps two decimals: tests/test_awsbatch_unchanged.py pins it.
+    print(f"* vCPU hours total        : {vcpu_hrs:0.4f}")
+    print(f"* vCPU hours interrupted  : {vcpu_hrs_interrupted:0.4f}")
     print(f"")
 
     with open("../workflow/status.tmp.json", "w") as json_out:
